@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bitrix24 Deal Workflow Batch Manager</title>
+    <script src="//api.bitrix24.com/api/v1/dev/bx24.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1400px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { color: #0052cc; margin-top: 0; border-bottom: 2px solid #eaeeef; padding-bottom: 10px; }
+        .form-group { display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; background: #fafbfc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; align-items: flex-start;}
+        .bulk-panel { display: none; background: #fff4f2; border: 1px solid #ffbdad; padding: 15px; border-radius: 6px; margin-bottom: 20px; flex-wrap: wrap; gap: 15px; align-items: flex-end; }
+        .bulk-title { width: 100%; margin: 0 0 5px 0; color: #de350b; font-weight: bold; font-size: 15px; }
+        .input-field { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+        label { font-weight: bold; font-size: 14px; margin-bottom: 5px; color: #4a5568; }
+        input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 14px; background: white; box-sizing: border-box; height: 42px; }
+        button { background-color: #0052cc; color: white; border: none; padding: 10px 20px; border-radius: 4px; font-weight: bold; cursor: pointer; transition: background 0.2s; height: 42px; }
+        button:hover { background-color: #003d99; }
+        button.btn-secondary { background-color: #4a5568; padding: 0 15px; }
+        button.btn-secondary:hover { background-color: #2d3748; }
+        button.btn-danger { background-color: #de350b; font-size: 12px; padding: 6px 12px; height: auto; border: none; color: white; border-radius: 4px; cursor: pointer; font-weight: bold;}
+        button.btn-danger:hover { background-color: #bf2600; }
+        button.btn-bulk { background-color: #de350b; height: 42px; }
+        button.btn-bulk:hover { background-color: #bf2600; }
+        .status-log { margin: 15px 0; padding: 12px; border-left: 4px solid #0052cc; background: #e6f0ff; font-size: 14px; min-height: 20px; font-weight: 500; line-height: 1.5; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        th, td { text-align: left; padding: 12px 15px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        th { background-color: #f1f5f9; color: #4a5568; font-weight: 600; }
+        tr:hover { background-color: #f8fafc; }
+        .wf-badge { display: block; background: #edf2f7; border: 1px solid #cbd5e1; padding: 10px; border-radius: 4px; margin-bottom: 8px; font-size: 13px; width: 100%; box-sizing: border-box; }
+        .wf-container { display: flex; flex-direction: column; gap: 5px; }
+        .flex-between { display: flex; justify-content: space-between; align-items: flex-start; }
+        .deal-tag { color: #0052cc; font-weight: bold; background: #e6f0ff; padding: 2px 6px; border-radius: 3px; font-size: 12px; }
+        .stage-tag { background: #e2e8f0; color: #4a5568; padding: 4px 8px; border-radius: 4px; font-size: 13px; font-weight: 500; display: inline-block; margin-bottom: 5px; }
+        details summary { font-size: 12px; color: #0052cc; cursor: pointer; margin-top: 8px; font-weight: bold; }
+        details pre { background: #1a202c; color: #a0aec0; padding: 10px; border-radius: 4px; font-size: 11px; overflow-x: auto; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Bitrix24 Pipeline Workflow Finder (Internal App Mode)</h2>
+    
+    <div class="form-group">
+        <div class="input-field">
+            <label for="entityType">CRM Module Type</label>
+            <select id="entityType">
+                <option value="CCrmDocumentDeal">Deals (Pipelines)</option>
+                <option value="CCrmDocumentLead">Leads</option>
+            </select>
+        </div>
+        <div class="input-field">
+            <label for="categoryId">Category ID</label>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="categoryId" value="16" placeholder="उदा. 16" style="flex: 1; min-width: 60px;">
+                <button type="button" class="btn-secondary" onclick="loadStagesUI()">Load Stages</button>
+            </div>
+        </div>
+        <div class="input-field" style="flex: 1.5;">
+            <label for="targetStageId">Select Stage</label>
+            <select id="targetStageId">
+                <option value="">-- All Stages (Pura Pipeline) --</option>
+            </select>
+        </div>
+        <div style="display: flex; align-items: flex-end; margin-top: 24px;">
+            <button onclick="startTargetedProcessing()" id="startBtn" disabled>Start Smart Scan</button>
+        </div>
+    </div>
+
+    <div class="bulk-panel" id="bulkActionPanel">
+        <p class="bulk-title">⚡ Bulk Action Option (Ek sath band karein)</p>
+        <div class="input-field">
+            <label for="bulkStageFilter">Select Stage Name</label>
+            <select id="bulkStageFilter">
+                <option value="">-- Stage Chunein --</option>
+            </select>
+        </div>
+        <div class="input-field" style="flex: 1.5;">
+            <label for="bulkWfNameFilter">Select Workflow Name</label>
+            <select id="bulkWfNameFilter">
+                <option value="">-- Workflow Name Chunein --</option>
+            </select>
+        </div>
+        <button class="btn-bulk" onclick="executeBulkTermination()">Deactivate All Selected</button>
+    </div>
+
+    <div class="status-log" id="statusLog">⏳ Bitrix24 Connection चेक किया जा रहा है...</div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 8%;">ID</th>
+                <th style="width: 15%;">Deal Stage</th>
+                <th style="width: 25%;">Deal Title / Name</th>
+                <th style="width: 52%;">Active Workflows</th>
+            </tr>
+        </thead>
+        <tbody id="crmTableBody">
+            <tr>
+                <td colspan="4" style="text-align: center; color: #718096;">कोई डेटा लोड नहीं हुआ है।</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    const delay = ms => new Promise(res => setTimeout(res, res));
+    
+    let stageMap = {};
+    let templateMap = {};
+    let matchedDealsStore = []; 
+
+    // Initialize BX24 Environment
+    BX24.init(function(){
+        document.getElementById('statusLog').innerHTML = `✅ Bitrix24 से कनेक्ट हो गया! पहले 'Load Stages' पर क्लिक करें, फिर स्कैन शुरू करें।`;
+        document.getElementById('startBtn').disabled = false;
+        
+        // Auto-resize app frame inside Bitrix24
+        BX24.fitWindow(); 
+    });
+
+    // Updated API Caller mapping fetch to BX24 Library
+    async function callBitrixAPI(method, params) {
+        return new Promise((resolve) => {
+            BX24.callMethod(method, params, function(res) {
+                if (res.error()) {
+                    console.error(`API Error [${method}]:`, res.error());
+                    resolve(null);
+                } else {
+                    let responseData = { result: res.data() };
+                    
+                    if (res.more()) {
+                        responseData.next = res.answer.next || (params.start ? params.start + 50 : 50);
+                    }
+                    
+                    if (method === 'batch') {
+                        responseData = { result: res.answer.result };
+                    }
+                    
+                    resolve(responseData);
+                }
+            });
+        });
+    }
+
+    async function loadStagesUI() {
+        const entityType = document.getElementById('entityType').value;
+        const categoryId = document.getElementById('categoryId').value.trim();
+        const stageSelect = document.getElementById('targetStageId');
+        const statusLog = document.getElementById('statusLog');
+
+        statusLog.innerHTML = `⏳ Stages लोड किए जा रहे हैं...`;
+        stageSelect.innerHTML = '<option value="">-- All Stages (Pura Pipeline) --</option>';
+
+        let isDeal = entityType === 'CCrmDocumentDeal';
+        let entityId = isDeal ? (categoryId && categoryId !== '0' ? `DEAL_STAGE_${categoryId}` : 'DEAL_STAGE') : 'STATUS';
+
+        try {
+            let stageStart = 0;
+            let stageHasMore = true;
+            let stagesCount = 0;
+
+            while(stageHasMore) {
+                let stageResp = await callBitrixAPI('crm.status.list', { filter: { ENTITY_ID: entityId }, start: stageStart });
+                
+                if (stageResp && stageResp.result && stageResp.result.length > 0) {
+                    stageResp.result.forEach(s => { 
+                        stageMap[s.STATUS_ID] = s.NAME; 
+                        stageSelect.innerHTML += `<option value="${s.STATUS_ID}">${s.NAME} (${s.STATUS_ID})</option>`;
+                        stagesCount++;
+                    });
+                    
+                    if(stageResp.next) { stageStart = stageResp.next; } 
+                    else { stageHasMore = false; }
+                } else {
+                    stageHasMore = false;
+                }
+            }
+
+            if (stagesCount > 0) {
+                statusLog.innerHTML = `✅ ${stagesCount} Stages लोड हो गए!`;
+            } else {
+                statusLog.innerHTML = `❌ कोई Stage नहीं मिला। Category ID जांचें।`;
+            }
+        } catch(e) { 
+            console.error(e); 
+            statusLog.innerHTML = `❌ Error: Stages फेच नहीं हो सके।`;
+        }
+    }
+
+    async function fetchMetadata(entityType, categoryId) {
+        templateMap = {};
+        try {
+            let tmplStart = 0;
+            let tmplHasMore = true;
+            while(tmplHasMore) {
+                let tmplResp = await callBitrixAPI('bizproc.template.list', { 
+                    select: ['ID', 'NAME'],
+                    filter: { MODULE_ID: 'crm', ENTITY: entityType },
+                    start: tmplStart
+                });
+                
+                if (tmplResp && tmplResp.result) {
+                    tmplResp.result.forEach(t => { templateMap[String(t.ID)] = t.NAME; });
+                    if(tmplResp.next) {
+                        tmplStart = tmplResp.next;
+                        await delay(100);
+                    } else { tmplHasMore = false; }
+                } else { tmplHasMore = false; }
+            }
+        } catch(e) { console.error("Error templates:", e); }
+    }
+
+    async function startTargetedProcessing() {
+        const entityType = document.getElementById('entityType').value;
+        const categoryId = document.getElementById('categoryId').value.trim();
+        const targetStageId = document.getElementById('targetStageId').value;
+        const statusLog = document.getElementById('statusLog');
+        const tableBody = document.getElementById('crmTableBody');
+        const bulkPanel = document.getElementById('bulkActionPanel');
+
+        const isDeal = entityType === 'CCrmDocumentDeal';
+        const entityMethod = isDeal ? 'crm.deal.list' : 'crm.lead.list';
+        const docPrefix = isDeal ? 'DEAL_' : 'LEAD_'; 
+
+        bulkPanel.style.display = 'none';
+        matchedDealsStore = [];
+
+        statusLog.innerHTML = `⏳ Workflow टेम्प्लेट मैप किए जा रहे हैं...`;
+        
+        if (Object.keys(stageMap).length === 0) {
+            let entityId = isDeal ? (categoryId && categoryId !== '0' ? `DEAL_STAGE_${categoryId}` : 'DEAL_STAGE') : 'STATUS';
+            let stageResp = await callBitrixAPI('crm.status.list', { filter: { ENTITY_ID: entityId } });
+            if (stageResp && stageResp.result) {
+                stageResp.result.forEach(s => { stageMap[s.STATUS_ID] = s.NAME; });
+            }
+        }
+
+        await fetchMetadata(entityType, categoryId);
+
+        let stageText = targetStageId ? `Stage ${stageMap[targetStageId] || targetStageId}` : `All Stages`;
+        statusLog.innerHTML = `⏳ ${stageText} से आइटम्स लोड किए जा रहे हैं...`;
+        tableBody.innerHTML = `<tr><td colspan="4" style="text-align: center;">डेटा कलेक्ट किया जा रहा है...</td></tr>`;
+
+        let fetchedItems = [];
+        let start = 0;
+        let hasMore = true;
+
+        while (hasMore) {
+            let filterParams = {};
+            if (isDeal) {
+                if (categoryId) filterParams['CATEGORY_ID'] = categoryId;
+                if (targetStageId) filterParams['STAGE_ID'] = targetStageId;
+            } else {
+                if (targetStageId) filterParams['STATUS_ID'] = targetStageId;
+            }
+
+            let response = await callBitrixAPI(entityMethod, {
+                filter: filterParams, select: ['ID', 'TITLE', 'STAGE_ID'], start: start
+            });
+
+            if (!response || !response.result) break;
+
+            fetchedItems = fetchedItems.concat(response.result);
+            statusLog.innerHTML = `⏳ ${fetchedItems.length} आइटम्स लोड हो चुके हैं...`;
+
+            if (response.next) { start = response.next; await delay(100); } 
+            else { hasMore = false; }
+        }
+
+        if (fetchedItems.length === 0) {
+            statusLog.innerHTML = `❌ कोई आइटम नहीं मिला।`;
+            tableBody.innerHTML = `<tr><td colspan="4" style="text-align: center;">कोई रिकॉर्ड नहीं मिला।</td></tr>`;
+            return;
+        }
+
+        statusLog.innerHTML = `⏳ एक्टिव वर्कफ़्लो की जांच की जा रही है...`;
+        tableBody.innerHTML = ''; 
+
+        let matchedCount = 0;
+        let dealMap = {};
+        let itemStageMap = {};
+        
+        fetchedItems.forEach(item => { 
+            dealMap[item.ID] = item.TITLE; 
+            itemStageMap[item.ID] = stageMap[item.STAGE_ID] || item.STAGE_ID || 'Unknown Stage';
+        });
+
+        for (let i = 0; i < fetchedItems.length; i += 50) {
+            let chunk = fetchedItems.slice(i, i + 50);
+            let batchCmd = {};
+
+            chunk.forEach(item => {
+                batchCmd[`id_${item.ID}`] = `bizproc.workflow.instances?filter[MODULE_ID]=crm&filter[ENTITY]=${entityType}&filter[DOCUMENT_ID]=${docPrefix}${item.ID}`;
+            });
+
+            let batchResponse = await callBitrixAPI('batch', { halt: 0, cmd: batchCmd });
+
+            if (batchResponse && batchResponse.result && batchResponse.result.result) {
+                let results = batchResponse.result.result;
+
+                for (let key in results) {
+                    let activeWfs = results[key];
+                    
+                    if (activeWfs && activeWfs.length >= 2) {
+                        matchedCount++;
+                        let pureId = key.replace('id_', '');
+                        let title = dealMap[pureId] || 'No Title';
+                        let stageName = itemStageMap[pureId];
+
+                        let wfHtml = `<div class="wf-container">`;
+                        let dealWorkflows = [];
+
+                        activeWfs.forEach(wf => {
+                            let templateIdStr = String(wf.WORKFLOW_TEMPLATE_ID || wf.TEMPLATE_ID || '');
+                            let realWfName = templateMap[templateIdStr] || wf.WORKFLOW_TEMPLATE_NAME || 'Unnamed Process';
+                            
+                            dealWorkflows.push({ id: wf.ID, name: realWfName });
+
+                            wfHtml += `
+                                <div class="wf-badge" id="wf-row-${wf.ID}">
+                                    <div class="flex-between">
+                                        <div>
+                                            <strong>Workflow:</strong> <span style="color:#de350b;">${realWfName}</span>
+                                            <br><small style="color:#4a5568;">Template ID: <strong>${templateIdStr || 'N/A'}</strong> | Instance ID: ${wf.ID}</small>
+                                        </div>
+                                        <button class="btn-danger" onclick="terminateWorkflow('${wf.ID}')">Deactivate</button>
+                                    </div>
+                                </div>`;
+                        });
+                        wfHtml += `</div>`;
+
+                        matchedDealsStore.push({ dealId: pureId, stageName: stageName, workflows: dealWorkflows });
+
+                        let row = `
+                            <tr id="crm-row-${pureId}">
+                                <td><span class="deal-tag">#${pureId}</span></td>
+                                <td><span class="stage-tag">${stageName}</span></td>
+                                <td><strong>${title}</strong></td>
+                                <td>${wfHtml}</td>
+                            </tr>`;
+                        tableBody.innerHTML += row;
+                    }
+                }
+            }
+            statusLog.innerHTML = `⏳ स्कैनिंग: ${Math.min(i + 50, fetchedItems.length)} / ${fetchedItems.length} जांची जा चुकी हैं...`;
+            await delay(150); 
+        }
+
+        if (matchedCount === 0) {
+            statusLog.innerHTML = `🏁 स्कैन समाप्त! कोई भी 2 एक्टिव वर्कफ़्लो वाली डील नहीं मिली।`;
+            tableBody.innerHTML = `<tr><td colspan="4" style="text-align: center;">कोई भी 2 एक्टिव वर्कफ़्लो वाली डील नहीं मिली।</td></tr>`;
+        } else {
+            statusLog.innerHTML = `🏁 स्कैन सफलतापूर्वक समाप्त! <strong>${matchedCount}</strong> डील्स मिलीं।`;
+            populateBulkDropdowns();
+            BX24.fitWindow(); 
+        }
+    }
+
+    function populateBulkDropdowns() {
+        const stageSelect = document.getElementById('bulkStageFilter');
+        const wfSelect = document.getElementById('bulkWfNameFilter');
+        const bulkPanel = document.getElementById('bulkActionPanel');
+
+        let uniqueStages = new Set();
+        let uniqueWfs = new Set();
+
+        matchedDealsStore.forEach(d => {
+            uniqueStages.add(d.stageName);
+            d.workflows.forEach(w => uniqueWfs.add(w.name));
+        });
+
+        stageSelect.innerHTML = '<option value="">-- Stage Chunein --</option>';
+        uniqueStages.forEach(stg => { stageSelect.innerHTML += `<option value="${encodeURIComponent(stg)}">${stg}</option>`; });
+
+        wfSelect.innerHTML = '<option value="">-- Workflow Name Chunein --</option>';
+        uniqueWfs.forEach(wf => { wfSelect.innerHTML += `<option value="${encodeURIComponent(wf)}">${wf}</option>`; });
+
+        bulkPanel.style.display = 'flex';
+    }
+
+    async function executeBulkTermination() {
+        const selectedStage = decodeURIComponent(document.getElementById('bulkStageFilter').value);
+        const selectedWfName = decodeURIComponent(document.getElementById('bulkWfNameFilter').value);
+        const statusLog = document.getElementById('statusLog');
+
+        if (!document.getElementById('bulkStageFilter').value || !document.getElementById('bulkWfNameFilter').value) {
+            alert('कृपया Stage और Workflow Name दोनों सेलेक्ट करें!');
+            return;
+        }
+
+        let targets = [];
+        matchedDealsStore.forEach(d => {
+            if (d.stageName === selectedStage) {
+                d.workflows.forEach(w => { if (w.name === selectedWfName) targets.push(w.id); });
+            }
+        });
+
+        if (targets.length === 0) { alert('कोई एक्टिव वर्कफ़्लो नहीं मिला!'); return; }
+
+        if (!confirm(`⚠️ WARNING: Kya aap such me ${targets.length} workflows ko band karna chahte hain?`)) return;
+
+        statusLog.innerHTML = `⏳ Bulk Action: ${targets.length} workflows band ho rahe hain...`;
+
+        for (let i = 0; i < targets.length; i += 50) {
+            let chunk = targets.slice(i, i + 50);
+            let batchCmd = {};
+            chunk.forEach(id => { batchCmd[`stop_${id}`] = `bizproc.workflow.terminate?ID=${id}&STATUS=Bulk+Terminated`; });
+
+            await callBitrixAPI('batch', { halt: 0, cmd: batchCmd });
+
+            chunk.forEach(id => {
+                const badge = document.getElementById(`wf-row-${id}`);
+                if (badge) {
+                    badge.style.background = '#ffebe6';
+                    badge.style.border = '1px dashed #de350b';
+                    badge.style.opacity = '0.5';
+                    badge.innerHTML = `<span>❌ Closed</span>`;
+                }
+            });
+            await delay(100);
+        }
+        statusLog.innerHTML = `🏁 Bulk Action Safal!`;
+        alert(`Sajeta! Sabhi ${targets.length} workflows band ho chuke hain.`);
+    }
+
+    async function terminateWorkflow(workflowId) {
+        if (!confirm(`क्या आप वाकई Workflow ID: ${workflowId} को बंद करना चाहते हैं?`)) return;
+
+        const statusLog = document.getElementById('statusLog');
+        let oldStatus = statusLog.innerHTML;
+        statusLog.innerText = `Workflow ${workflowId} को बंद किया जा रहा...`;
+
+        let response = await callBitrixAPI('bizproc.workflow.terminate', { 'ID': workflowId, 'STATUS': 'Terminated' });
+
+        if (response && (response.hasOwnProperty('result') || response.result === true)) {
+            alert('Workflow सफलतापूर्वक बंद हो गया!');
+            statusLog.innerHTML = oldStatus; 
+            const wfBadge = document.getElementById(`wf-row-${workflowId}`);
+            if (wfBadge) {
+                wfBadge.style.background = '#ffebe6';
+                wfBadge.style.border = '1px dashed #de350b';
+                wfBadge.style.opacity = '0.5';
+                wfBadge.innerHTML = `<span>❌ Deactivated</span>`;
+            }
+        } else {
+            alert(`त्रुटि: वर्कफ़्लो बंद नहीं हो सका।`);
+            statusLog.innerHTML = oldStatus;
+        }
+    }
+</script>
+
+</body>
+</html>
